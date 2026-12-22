@@ -1,0 +1,6 @@
+.venv
+.git
+data
+tests
+skills
+__pycache__

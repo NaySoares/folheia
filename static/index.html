@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Folheia — foto e PDF viram EPUB</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topo">
+    <div class="marca">📖 Folheia</div>
+    <p class="topo-nota">Tudo roda no seu computador. Nenhum arquivo sai daqui.</p>
+  </header>
+
+  <main>
+    <section class="hero">
+      <h1>Foto e PDF escaneado viram livro digital</h1>
+      <p>Envie o PDF ou as fotos das páginas — <strong>uma página por foto ou o livro
+      aberto, com duas</strong> — confira, revise o texto e baixe o EPUB com sumário.</p>
+      <ol class="passos" id="passos">
+        <li data-passo="1" class="ativo">1 · Enviar</li>
+        <li data-passo="2">2 · Conferir páginas</li>
+        <li data-passo="3">3 · Revisar texto</li>
+        <li data-passo="4">4 · Baixar</li>
+      </ol>
+    </section>
+
+    <p class="alerta" id="alerta" role="alert" hidden></p>
+
+    <!-- Passo 1 -->
+    <section class="cartao" id="passo-enviar">
+      <h2>Enviar o livro</h2>
+      <label class="zona" id="zona">
+        <input type="file" id="arquivos" multiple
+               accept=".pdf,.jpg,.jpeg,.png,.webp,.tif,.tiff,.bmp">
+        <span class="zona-titulo">Arraste o PDF ou as fotos aqui</span>
+        <span class="zona-nota">ou clique para escolher · PDF escaneado, JPG, PNG, WEBP ou TIFF</span>
+      </label>
+      <ul class="lista-arquivos" id="lista-arquivos"></ul>
+
+      <div class="grade">
+        <label>Título do livro
+          <input type="text" id="titulo" placeholder="Ex.: Minhas memórias">
+        </label>
+        <label>Autor
+          <input type="text" id="autor" placeholder="Nome do autor">
+        </label>
+        <label>Idioma do texto
+          <select id="idioma">
+            <option value="por" selected>Português</option>
+            <option value="eng">Inglês</option>
+            <option value="spa">Espanhol</option>
+          </select>
+        </label>
+        <label>Páginas por foto/PDF
+          <select id="modo">
+            <option value="auto" selected>Detectar sozinho</option>
+            <option value="spread">Sempre duas (livro aberto)</option>
+            <option value="single">Sempre uma</option>
+          </select>
+        </label>
+      </div>
+      <label class="check">
+        <input type="checkbox" id="capa" checked>
+        Usar a primeira página como capa do EPUB
+      </label>
+      <button class="primario" id="enviar" disabled>Analisar páginas</button>
+      <p class="nota" id="saude"></p>
+    </section>
+
+    <!-- Passo 2 -->
+    <section class="cartao" id="passo-conferir" hidden>
+      <h2>Conferir as páginas</h2>
+      <p id="resumo-paginas"></p>
+      <p class="nota">A detecção automática já marcou cada página. Se alguma estiver
+      errada, corrija no botão dela — página dupla é cortada na dobra, esquerda
+      primeiro, direita depois.</p>
+      <div class="acoes">
+        <button id="todas-auto">Voltar à detecção automática</button>
+        <button id="todas-duas">Todas com duas páginas</button>
+        <button id="todas-uma">Todas com uma página</button>
+      </div>
+      <div class="paginas" id="paginas"></div>
+      <div class="progresso" id="progresso" hidden>
+        <div class="barra"><div id="barra-preenchida"></div></div>
+        <p id="progresso-texto"></p>
+      </div>
+      <button class="primario" id="processar">Ler o texto (OCR)</button>
+    </section>
+
+    <!-- Passo 3 -->
+    <section class="cartao" id="passo-revisar" hidden>
+      <h2>Revisar o texto</h2>
+      <p id="resumo-revisao"></p>
+      <p class="nota">Corrija o que o OCR errou e, se quiser, marque onde cada
+      capítulo começa — é isso que monta o sumário do EPUB.</p>
+      <div id="revisao"></div>
+      <button class="primario" id="exportar">Gerar EPUB e TXT</button>
+    </section>
+
+    <!-- Passo 4 -->
+    <section class="cartao" id="passo-baixar" hidden>
+      <h2>Pronto para ler 🎉</h2>
+      <p id="resumo-download"></p>
+      <div class="acoes">
+        <a class="primario botao-link" id="baixar-epub" href="#">Baixar EPUB</a>
+        <a class="botao-link" id="baixar-txt" href="#">Baixar TXT</a>
+        <button id="novo-livro">Converter outro livro</button>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p>Interface desenhada com os princípios da skill
+    <em>revenue-centric-design</em>, de Richard (@richardrx) — atribuição e licença
+    em <code>skills/revenue-centric-design/</code>.</p>
+  </footer>
+  <script src="/app.js"></script>
+</body>
+</html>
