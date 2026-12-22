@@ -1,0 +1,13 @@
+[project]
+name = "folheia"
+version = "0.1.0"
+description = "OCR de PDF escaneado e fotos de páginas para EPUB"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 88
+target-version = "py311"
