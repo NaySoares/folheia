@@ -113,16 +113,27 @@ function rotuloLayout(pagina) {
 }
 
 function desenharPaginas() {
-  const duplas = trabalho.source_pages.filter((p) => p.layout === "spread").length;
-  const totalLivro = trabalho.source_pages.length + duplas;
+  const ativas = trabalho.source_pages.filter((p) => !p.discarded);
+  const descartadas = trabalho.source_pages.length - ativas.length;
+  const duplas = ativas.filter((p) => p.layout === "spread").length;
+  const totalLivro = ativas.length + duplas;
   $("resumo-paginas").textContent =
     `${trabalho.source_pages.length} imagens/PDF → ${totalLivro} páginas de livro ` +
-    `(${duplas} com duas páginas, ${trabalho.source_pages.length - duplas} com uma).`;
+    `(${duplas} com duas páginas, ${ativas.length - duplas} com uma` +
+    (descartadas ? `, ${descartadas} descartada(s) fora do livro` : "") + ").";
+  $("processar").disabled = ativas.length === 0;
+  $("processar").textContent =
+    ativas.length === 0
+      ? "Restaure uma página para ler o texto"
+      : "Ler o texto (OCR)";
   const grade = $("paginas");
   grade.innerHTML = "";
   trabalho.source_pages.forEach((pagina) => {
     const cartao = document.createElement("div");
-    cartao.className = "pagina" + (pagina.layout === "spread" ? " dupla" : "");
+    cartao.className =
+      "pagina" +
+      (pagina.layout === "spread" ? " dupla" : "") +
+      (pagina.discarded ? " descartada" : "");
     const confianca = Math.round(pagina.confidence * 100);
     cartao.innerHTML = `
       <div class="miniatura">
@@ -132,7 +143,8 @@ function desenharPaginas() {
       </div>
       <p class="rotulo">${pagina.index + 1}. ${rotuloLayout(pagina)}</p>
       <p class="motivo">Detectado: ${pagina.detected_layout === "spread" ? "duas" : "uma"}
-        (${confianca}% de certeza)</p>`;
+        (${confianca}% de certeza)</p>
+      ${pagina.discarded ? '<p class="selo-descartada">Descartada — fora do EPUB</p>' : ""}`;
     const alternar = document.createElement("button");
     alternar.className = "alternar";
     alternar.textContent =
@@ -151,7 +163,28 @@ function desenharPaginas() {
         mostrarErro(erro.message);
       }
     };
-    cartao.append(alternar);
+    alternar.disabled = Boolean(pagina.discarded);
+    const descartar = document.createElement("button");
+    descartar.className = "descartar";
+    descartar.textContent = pagina.discarded
+      ? "Restaurar página"
+      : "Descartar página";
+    descartar.title = pagina.discarded
+      ? "Voltar a incluir esta página no livro"
+      : "Não ler nem incluir esta página (ex.: orelha do livro)";
+    descartar.onclick = async () => {
+      try {
+        trabalho = await api(`/api/jobs/${trabalho.id}/pages/${pagina.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ discarded: !pagina.discarded }),
+        });
+        desenharPaginas();
+      } catch (erro) {
+        mostrarErro(erro.message);
+      }
+    };
+    cartao.append(alternar, descartar);
     grade.append(cartao);
   });
 }
@@ -213,12 +246,17 @@ function acompanharProgresso() {
 }
 
 function desenharRevisao() {
-  $("resumo-revisao").textContent = trabalho.message;
+  const descartadas = trabalho.book_pages.filter((p) => p.discarded).length;
+  $("resumo-revisao").textContent =
+    trabalho.message +
+    (descartadas
+      ? ` ${descartadas} página(s) descartada(s) ficam fora do EPUB e do TXT.`
+      : "");
   const area = $("revisao");
   area.innerHTML = "";
   trabalho.book_pages.forEach((pagina) => {
     const bloco = document.createElement("div");
-    bloco.className = "revisao-pagina";
+    bloco.className = "revisao-pagina" + (pagina.discarded ? " descartada" : "");
     const confianca =
       pagina.confidence == null
         ? ""
@@ -229,6 +267,7 @@ function desenharRevisao() {
         <strong>Página ${pagina.index + 1}</strong>
         <span>${pagina.source_name} · ${pagina.side}</span>
         ${confianca}
+        ${pagina.discarded ? '<span class="selo-descartada">Descartada — fora do EPUB</span>' : ""}
       </div>
       <label>Capítulo que começa nesta página (opcional)
         <input type="text" class="capitulo" placeholder="Ex.: Capítulo 1">
@@ -255,6 +294,36 @@ function desenharRevisao() {
     };
     campoTexto.addEventListener("blur", salvar);
     campoCapitulo.addEventListener("blur", salvar);
+    campoTexto.disabled = Boolean(pagina.discarded);
+    campoCapitulo.disabled = Boolean(pagina.discarded);
+    const descartar = document.createElement("button");
+    descartar.className = "descartar";
+    descartar.textContent = pagina.discarded
+      ? "Restaurar página"
+      : "Descartar página";
+    descartar.title = pagina.discarded
+      ? "Voltar a incluir esta página no EPUB e no TXT"
+      : "Tirar esta página do EPUB e do TXT (ex.: orelha do livro)";
+    descartar.onclick = async () => {
+      try {
+        trabalho = await api(
+          `/api/jobs/${trabalho.id}/book-pages/${pagina.index}`,
+          {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              text: campoTexto.value,
+              chapter: campoCapitulo.value,
+              discarded: !pagina.discarded,
+            }),
+          }
+        );
+        desenharRevisao();
+      } catch (erro) {
+        mostrarErro(erro.message);
+      }
+    };
+    bloco.append(descartar);
     area.append(bloco);
   });
 }
@@ -272,8 +341,11 @@ $("exportar").onclick = async () => {
     $("baixar-epub").href = `/api/jobs/${trabalho.id}/download/epub`;
     $("baixar-txt").href = `/api/jobs/${trabalho.id}/download/txt`;
     const capitulos = trabalho.exports.chapters || [];
+    const mantidas =
+      trabalho.exports.kept_pages ??
+      trabalho.book_pages.filter((p) => !p.discarded).length;
     $("resumo-download").textContent =
-      `“${trabalho.title}” com ${trabalho.book_pages.length} páginas e ` +
+      `“${trabalho.title}” com ${mantidas} páginas e ` +
       `${capitulos.length} capítulo(s) no sumário: ${capitulos.join(" · ")}.`;
     $("passo-baixar").hidden = false;
     marcarPasso(4);

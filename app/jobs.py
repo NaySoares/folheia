@@ -15,7 +15,7 @@ from PIL import Image, ImageOps
 
 from .epub import build_epub, build_txt, group_chapters, make_cover
 from .image_ops import analyze_layout, preprocess, split_spread
-from .ocr import OcrUnavailable, TesseractEngine
+from .ocr import OcrUnavailable, default_engine
 from .text_ops import clean_page_text, detect_chapter, remove_repeated_headers
 
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff", ".bmp"}
@@ -28,7 +28,7 @@ def data_dir() -> Path:
 
 class JobStore:
     def __init__(self, engine=None) -> None:
-        self.engine = engine or TesseractEngine()
+        self.engine = engine or default_engine()
         self.jobs: dict[str, dict] = {}
         self.lock = threading.Lock()
         self._load_existing()
@@ -110,6 +110,7 @@ class JobStore:
                         "layout": layout,
                         "confidence": decision.confidence,
                         "reason": decision.reason,
+                        "discarded": False,
                         "image_path": str(image_path),
                     }
                 )
@@ -158,12 +159,21 @@ class JobStore:
         return ImageOps.exif_transpose(image)
 
     # ---------- correção manual ----------
-    def set_page_layout(self, job: dict, page_id: str, layout: str) -> dict:
-        if layout not in {"single", "spread"}:
+    def set_page_layout(
+        self,
+        job: dict,
+        page_id: str,
+        layout: str | None = None,
+        discarded: bool | None = None,
+    ) -> dict:
+        if layout is not None and layout not in {"single", "spread"}:
             raise ValueError("Layout deve ser 'single' ou 'spread'.")
         for page in job["source_pages"]:
             if page["id"] == page_id:
-                page["layout"] = layout
+                if layout is not None:
+                    page["layout"] = layout
+                if discarded is not None:
+                    page["discarded"] = discarded
                 self._save(job)
                 return page
         raise KeyError(page_id)
@@ -180,6 +190,11 @@ class JobStore:
     def start_processing(self, job: dict) -> None:
         if job["status"] == "processing":
             return
+        if all(p.get("discarded") for p in job["source_pages"]):
+            raise ValueError(
+                "Todas as páginas estão descartadas. Restaure pelo menos uma "
+                "para rodar o OCR."
+            )
         job["status"] = "processing"
         job["progress"] = 0
         job["error"] = ""
@@ -191,8 +206,9 @@ class JobStore:
     def _process(self, job: dict) -> None:
         try:
             book_pages: list[dict] = []
-            total = len(job["source_pages"])
-            for done, source in enumerate(job["source_pages"], start=1):
+            active = [p for p in job["source_pages"] if not p.get("discarded")]
+            total = len(active)
+            for done, source in enumerate(active, start=1):
                 image = Image.open(source["image_path"])
                 if source["layout"] == "spread":
                     left, right = split_spread(image)
@@ -212,6 +228,7 @@ class JobStore:
                             "text": clean_page_text(result.text),
                             "chapter": "",
                             "confidence": result.confidence,
+                            "discarded": False,
                         }
                     )
                 job["progress"] = round(done / total * 100)
@@ -238,12 +255,19 @@ class JobStore:
 
     # ---------- revisão / exportação ----------
     def update_book_page(
-        self, job: dict, index: int, text: str, chapter: str
+        self,
+        job: dict,
+        index: int,
+        text: str,
+        chapter: str,
+        discarded: bool | None = None,
     ) -> dict:
         for page in job["book_pages"]:
             if page["index"] == index:
                 page["text"] = text
                 page["chapter"] = chapter.strip()
+                if discarded is not None:
+                    page["discarded"] = discarded
                 self._save(job)
                 return page
         raise KeyError(index)
@@ -251,7 +275,13 @@ class JobStore:
     def export(self, job: dict) -> dict:
         if not job["book_pages"]:
             raise ValueError("Rode o OCR antes de exportar.")
-        chapters = group_chapters(job["book_pages"], job["title"])
+        kept = [p for p in job["book_pages"] if not p.get("discarded")]
+        if not kept:
+            raise ValueError(
+                "Todas as páginas estão descartadas. Restaure pelo menos uma "
+                "para gerar o EPUB."
+            )
+        chapters = group_chapters(kept, job["title"])
         cover = self._cover_bytes(job)
         directory = self._job_dir(job["id"])
         epub_bytes = build_epub(
@@ -269,6 +299,8 @@ class JobStore:
             "epub": {"filename": epub_path.name, "path": str(epub_path)},
             "txt": {"filename": txt_path.name, "path": str(txt_path)},
             "chapters": [c.title for c in chapters],
+            "kept_pages": len(kept),
+            "discarded_pages": len(job["book_pages"]) - len(kept),
         }
         job["status"] = "exported"
         job["message"] = "EPUB e TXT prontos para baixar."
@@ -276,8 +308,9 @@ class JobStore:
         return job["exports"]
 
     def _cover_bytes(self, job: dict) -> bytes:
-        if job.get("use_first_page_as_cover") and job["source_pages"]:
-            first = job["source_pages"][0]
+        candidates = [p for p in job["source_pages"] if not p.get("discarded")]
+        if job.get("use_first_page_as_cover") and candidates:
+            first = candidates[0]
             image = Image.open(first["image_path"]).convert("RGB")
             if first["layout"] == "spread":
                 # Num livro aberto a capa da frente fica à direita.

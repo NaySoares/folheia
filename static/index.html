@@ -74,7 +74,8 @@
       <p id="resumo-paginas"></p>
       <p class="nota">A detecção automática já marcou cada página. Se alguma estiver
       errada, corrija no botão dela — página dupla é cortada na dobra, esquerda
-      primeiro, direita depois.</p>
+      primeiro, direita depois. Página que não entra no livro, como a orelha,
+      pode ser descartada aqui e nem passa pelo OCR.</p>
       <div class="acoes">
         <button id="todas-auto">Voltar à detecção automática</button>
         <button id="todas-duas">Todas com duas páginas</button>
@@ -93,7 +94,8 @@
       <h2>Revisar o texto</h2>
       <p id="resumo-revisao"></p>
       <p class="nota">Corrija o que o OCR errou e, se quiser, marque onde cada
-      capítulo começa — é isso que monta o sumário do EPUB.</p>
+      capítulo começa — é isso que monta o sumário do EPUB. Página que não
+      entra no livro pode ser descartada aqui; ela sai do EPUB e do TXT.</p>
       <div id="revisao"></div>
       <button class="primario" id="exportar">Gerar EPUB e TXT</button>
     </section>
