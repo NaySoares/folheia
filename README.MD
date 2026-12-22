@@ -62,8 +62,8 @@ repetido e junta palavras quebradas com hífen no fim da linha.
 | --- | --- |
 | Interface + API | FastAPI servindo HTML/CSS/JS (`static/`) |
 | PDF → imagens | PyMuPDF, 250 dpi |
-| Detecção 1 vs. 2 páginas | proporção da imagem + faixa central sem tinta (a dobra) |
-| Corte do livro aberto | coluna mais vazia perto do centro |
+| Detecção 1 vs. 2 páginas | tinta por contraste local (funciona em papel envelhecido/amarelado) + faixa central sem texto (a dobra) + sombra da lombada + proporção |
+| Corte do livro aberto | meio da faixa sem texto perto do centro |
 | Pré-processamento | endireitar (deskew), contraste, ampliação, nitidez (Pillow) |
 | OCR | Tesseract com português, com confiança por palavra |
 | EPUB | montado no padrão EPUB 3 (mimetype, OPF, navegação, capítulos) |
@@ -78,7 +78,7 @@ node --check static/app.js
 ```
 
 Os testes cobrem a detecção de página simples/dupla (inclusive página larga
-única), o corte na dobra com a ordem esquerda→direita, a limpeza do texto, a
+única e livro aberto em papel envelhecido com sombra da lombada), o corte na dobra com a ordem esquerda→direita, a limpeza do texto, a
 estrutura válida do EPUB e o fluxo completo da API com OCR simulado — além de
 um teste de OCR real com imagem sintética quando o Tesseract está instalado.
 Nenhum material protegido é usado como fixture.
