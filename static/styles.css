@@ -129,3 +129,16 @@ footer {
   .hero h1 { font-size: 24px; }
   .cartao { padding: 18px; }
 }
+
+.pagina.descartada, .revisao-pagina.descartada {
+  opacity: .55; background: #f3f1ec; border-style: dashed;
+}
+.pagina.descartada img { filter: grayscale(1); }
+.selo-descartada {
+  display: inline-block; font-weight: 700; color: #8c2b1f;
+  background: var(--erro-fundo); border-radius: 999px; padding: 2px 10px;
+  font-size: 12px; margin: 0 0 8px;
+}
+.pagina .descartar { width: 100%; margin-top: 8px; }
+.revisao-pagina .descartar { margin-top: 10px; }
+button.descartar:hover { border-color: var(--erro); color: var(--erro); }

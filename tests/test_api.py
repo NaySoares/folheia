@@ -143,3 +143,71 @@ def test_ocr_real_imagem_sintetica():
     )
     result = engine.recognize(preprocess(image), "por")
     assert "Folheia" in result.text
+
+
+def test_descartar_antes_do_ocr_e_na_revisao(client):
+    response = client.post(
+        "/api/jobs",
+        files=[
+            ("files", ("orelha.png", _png(make_page()), "image/png")),
+            ("files", ("aberto.png", _png(make_spread()), "image/png")),
+        ],
+        data={"title": "Livro Sintético", "layout_mode": "auto"},
+    )
+    job = response.json()
+    orelha_id = job["source_pages"][0]["id"]
+
+    # Descartar antes do OCR: a orelha nem é lida.
+    job = client.patch(
+        f"/api/jobs/{job['id']}/pages/{orelha_id}", json={"discarded": True}
+    ).json()
+    assert job["source_pages"][0]["discarded"] is True
+    client.post(f"/api/jobs/{job['id']}/process")
+    job = _wait_review(client, job["id"])
+    assert [p["side"] for p in job["book_pages"]] == ["esquerda", "direita"]
+
+    # Descartar na revisão: sai do EPUB e do TXT; restaurar traz de volta.
+    job = client.patch(
+        f"/api/jobs/{job['id']}/book-pages/0",
+        json={
+            "text": job["book_pages"][0]["text"],
+            "chapter": "",
+            "discarded": True,
+        },
+    ).json()
+    assert job["book_pages"][0]["discarded"] is True
+    job = client.post(f"/api/jobs/{job['id']}/export").json()
+    assert job["exports"]["kept_pages"] == 1
+    assert job["exports"]["discarded_pages"] == 1
+    txt = client.get(f"/api/jobs/{job['id']}/download/txt").text
+    assert "Texto sintético 1" not in txt
+    assert "Texto sintético 2" in txt
+
+    job = client.patch(
+        f"/api/jobs/{job['id']}/book-pages/0",
+        json={
+            "text": job["book_pages"][0]["text"],
+            "chapter": "",
+            "discarded": False,
+        },
+    ).json()
+    assert job["book_pages"][0]["discarded"] is False
+    job = client.post(f"/api/jobs/{job['id']}/export").json()
+    assert job["exports"]["kept_pages"] == 2
+    txt = client.get(f"/api/jobs/{job['id']}/download/txt").text
+    assert "Texto sintético 1" in txt
+
+
+def test_tudo_descartado_nao_processa_nem_exporta(client):
+    response = client.post(
+        "/api/jobs",
+        files=[("files", ("simples.png", _png(make_page()), "image/png"))],
+        data={"title": "Livro Sintético", "layout_mode": "auto"},
+    )
+    job = response.json()
+    page_id = job["source_pages"][0]["id"]
+    client.patch(
+        f"/api/jobs/{job['id']}/pages/{page_id}", json={"discarded": True}
+    )
+    response = client.post(f"/api/jobs/{job['id']}/process")
+    assert response.status_code == 422

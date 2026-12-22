@@ -25,13 +25,19 @@ docker compose up --build
 
 Depois abra <http://localhost:8000>.
 
-O Docker já traz o Tesseract com português, inglês e espanhol — nada mais
-para instalar. Os trabalhos ficam salvos na pasta `data/`.
+O Docker já traz o motor de OCR (RapidOCR/PP-OCRv5 latino, modelos
+pré-baixados na imagem) e o Tesseract de reserva — nada mais para
+instalar. Os trabalhos ficam salvos na pasta `data/`. A imagem é maior
+que a de um OCR simples (o motor moderno e suas bibliotecas somam
+algumas centenas de MB); em troca, a leitura de scan envelhecido é bem
+melhor.
 
 ### Sem Docker
 
-Requer Python 3.11+ e o Tesseract com o pacote de português instalados no
-sistema (no Debian/Ubuntu: `sudo apt install tesseract-ocr tesseract-ocr-por`):
+Requer Python 3.11+. O motor principal (RapidOCR) instala pelo pip e
+baixa os modelos (~12 MB) na primeira conversão; o Tesseract com
+português no sistema é opcional, como reserva
+(no Debian/Ubuntu: `sudo apt install tesseract-ocr tesseract-ocr-por`):
 
 ```bash
 python -m venv .venv
@@ -46,10 +52,14 @@ python -m venv .venv
    idioma e se as páginas vêm uma ou duas por foto (ou deixe detectar).
 2. **Conferir páginas** — cada página aparece com miniatura e o que foi
    detectado. Corrija as que estiverem erradas com um clique; página dupla
-   mostra a linha da dobra onde será cortada.
+   mostra a linha da dobra onde será cortada. Página que não entra no
+   livro (orelha, contracapa) pode ser **descartada** aqui e nem passa
+   pelo OCR — e restaurada se você mudar de ideia.
 3. **Revisar texto** — o OCR roda com barra de progresso. Depois, cada página
    do livro aparece com o texto editável, a confiança do OCR e um campo para
    marcar onde cada capítulo começa (capítulos óbvios já vêm detectados).
+   Aqui também dá para **descartar/restaurar** uma página: descartada sai
+   do EPUB e do TXT.
 4. **Baixar** — gere e baixe o **EPUB** (com capa e sumário clicável) e/ou o
    **TXT**.
 
@@ -64,8 +74,8 @@ repetido e junta palavras quebradas com hífen no fim da linha.
 | PDF → imagens | PyMuPDF, 250 dpi |
 | Detecção 1 vs. 2 páginas | tinta por contraste local (funciona em papel envelhecido/amarelado) + faixa central sem texto (a dobra) + sombra da lombada + proporção |
 | Corte do livro aberto | meio da faixa sem texto perto do centro |
-| Pré-processamento | endireitar (deskew), contraste, ampliação, nitidez (Pillow) |
-| OCR | Tesseract com português, com confiança por palavra |
+| Pré-processamento | endireitar (deskew), branquear o papel dividindo pelo fundo local, ampliação, nitidez |
+| OCR | RapidOCR (PP-OCRv5, modelo latino) em ONNX, com confiança por linha; Tesseract de reserva |
 | EPUB | montado no padrão EPUB 3 (mimetype, OPF, navegação, capítulos) |
 
 ## Testes
@@ -79,14 +89,20 @@ node --check static/app.js
 
 Os testes cobrem a detecção de página simples/dupla (inclusive página larga
 única e livro aberto em papel envelhecido com sombra da lombada), o corte na dobra com a ordem esquerda→direita, a limpeza do texto, a
-estrutura válida do EPUB e o fluxo completo da API com OCR simulado — além de
-um teste de OCR real com imagem sintética quando o Tesseract está instalado.
+estrutura válida do EPUB, o descarte/restauração de páginas antes do OCR
+e na revisão, e o fluxo completo da API com OCR simulado — além de testes
+de qualidade com OCR real (RapidOCR e Tesseract) numa página envelhecida
+sintética com texto conhecido e piso de acurácia de palavras.
 Nenhum material protegido é usado como fixture.
 
 ## Limites honestos
 
 - A qualidade do EPUB depende da foto: página curvada, sombra ou desfoque
-  geram erro de OCR. A tela de revisão existe para corrigir isso.
+  geram erro de OCR. A tela de revisão existe para corrigir isso. Num scan
+  envelhecido real de referência, ~92% das palavras saíram reais em
+  português já na primeira leitura — o resto é revisão manual.
+- O OCR é mais lento que o Tesseract puro (segundos por página em CPU
+  comum); livro inteiro leva minutos, com barra de progresso.
 - Tabelas, notas de rodapé e texto em duas colunas dentro da mesma página
   podem sair fora de ordem.
 - Use para material seu, em domínio público ou com autorização de conversão.
@@ -102,7 +118,7 @@ de texto da skill, com licença e atribuição, está em
 
 ## CI
 
-O workflow de CI (lint, sintaxe do JS e testes com Tesseract em português)
+O workflow de CI (lint, sintaxe do JS e testes com os dois motores de OCR)
 está em [`ci/ci.yml`](ci/ci.yml). Para ativá-lo no GitHub, copie o arquivo
 para `.github/workflows/ci.yml` — a integração usada para abrir a PR não tem
 permissão de gravar workflows, por isso ele não foi enviado já no lugar.

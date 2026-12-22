@@ -79,3 +79,43 @@ def make_aged_page():
     draw = ImageDraw.Draw(image)
     _text_lines(draw, 90, 730)
     return image
+
+
+TEXTO_SINTETICO = (
+    "A leitura começa muito antes da primeira página. Começa no gesto de "
+    "quem escolhe o livro, na luz da tarde que entra pela janela e no "
+    "silêncio que a casa faz quando alguém se senta para ler. Ninguém "
+    "aprende a gostar de histórias por obrigação; aprende porque alguém "
+    "contou uma história boa na hora certa, com a voz calma e sem pressa "
+    "de terminar. Quando a criança pede a mesma história outra vez, ela "
+    "não quer novidade: quer confirmar que o mundo continua no lugar."
+)
+
+
+def make_aged_text_spread():
+    """Livro aberto envelhecido com texto português de verdade (próprio),
+    para medir a qualidade do OCR — não só retângulos."""
+    from PIL import ImageFont
+
+    image = _aged_paper(1740, 1312, spine_x=862)
+    draw = ImageDraw.Draw(image)
+    font = ImageFont.truetype(
+        "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf", 27
+    )
+    for x0, x1 in [(120, 740), (1000, 1620)]:
+        words = TEXTO_SINTETICO.split()
+        lines, current = [], ""
+        for word in words:
+            trial = f"{current} {word}".strip()
+            if draw.textlength(trial, font=font) > x1 - x0 and current:
+                lines.append(current)
+                current = word
+            else:
+                current = trial
+        if current:
+            lines.append(current)
+        y = 150
+        for line in lines:
+            draw.text((x0, y), line, font=font, fill=(52, 46, 40))
+            y += 42
+    return image.rotate(0.35, resample=Image.BICUBIC, fillcolor=(160, 148, 122))

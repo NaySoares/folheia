@@ -22,12 +22,14 @@ store = JobStore()
 
 
 class LayoutBody(BaseModel):
-    layout: str
+    layout: str | None = None
+    discarded: bool | None = None
 
 
 class BookPageBody(BaseModel):
     text: str
     chapter: str = ""
+    discarded: bool | None = None
 
 
 def _job_or_404(job_id: str) -> dict:
@@ -100,7 +102,7 @@ def thumbnail(job_id: str, page_id: str) -> FileResponse:
 def set_page_layout(job_id: str, page_id: str, body: LayoutBody) -> dict:
     job = _job_or_404(job_id)
     try:
-        store.set_page_layout(job, page_id, body.layout)
+        store.set_page_layout(job, page_id, body.layout, body.discarded)
     except (ValueError, KeyError) as exc:
         raise HTTPException(422, str(exc)) from exc
     return public_job(job)
@@ -119,7 +121,10 @@ def set_all_layouts(job_id: str, body: LayoutBody) -> dict:
 @app.post("/api/jobs/{job_id}/process")
 def process(job_id: str) -> dict:
     job = _job_or_404(job_id)
-    store.start_processing(job)
+    try:
+        store.start_processing(job)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
     return public_job(job)
 
 
@@ -127,7 +132,7 @@ def process(job_id: str) -> dict:
 def update_book_page(job_id: str, index: int, body: BookPageBody) -> dict:
     job = _job_or_404(job_id)
     try:
-        store.update_book_page(job, index, body.text, body.chapter)
+        store.update_book_page(job, index, body.text, body.chapter, body.discarded)
     except KeyError as exc:
         raise HTTPException(404, "Página do livro não encontrada.") from exc
     return public_job(job)
